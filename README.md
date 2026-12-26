@@ -50,6 +50,10 @@ https://drive.wrt.moe/uboot/mediatek
 
 MEDIATEK系列、QUALCOMMAX系列、ROCKCHIP系列、X86系列。
 
+## AutoBuild-Packages 插件
+
+构建时会导入 AutoBuild-Packages 中的额外插件，已有同名软件包优先。可以在 Actions 的 `PACKAGE` 参数里按需启用，例如 `CONFIG_PACKAGE_luci-app-iperf3-server=y\nCONFIG_PACKAGE_luci-app-shutdown=y`。软件包能否启用取决于所选平台和上游依赖。
+
 ## X86 在线更新
 
 默认分支使用 `VIKINGYFY/immortalwrt:owrt` 构建 X86 标准配置时，会内置 AutoBuild-Packages 的固件更新插件。在线更新适用于 UEFI 启动的 x86-64 SquashFS 固件。首次安装使用 Release 中的 `owrt-autoupdate-x86-64-squashfs-combined-efi.img.gz`，之后可在 LuCI 的固件更新页面查看和安装新版本。路由器需要能够访问本仓库的 GitHub Releases。

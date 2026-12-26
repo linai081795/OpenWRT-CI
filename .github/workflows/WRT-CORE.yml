@@ -191,9 +191,9 @@ jobs:
                 "$WRT_BRANCH" == owrt && -z "$WRT_PACKAGE" &&
                 ! -f "$GITHUB_WORKSPACE/Config/PRIVATE.txt" &&
                 ! -f "$GITHUB_WORKSPACE/Scripts/PRIVATE.sh" ]]; then
-            bash "$GITHUB_WORKSPACE/Scripts/AutoUpdate.sh"
             autoupdate=true
           fi
+          bash "$GITHUB_WORKSPACE/Scripts/AutoBuild-Packages.sh" "$autoupdate"
 
           make defconfig -j$(nproc) && make clean -j$(nproc)
           if [[ "$autoupdate" == true ]]; then
