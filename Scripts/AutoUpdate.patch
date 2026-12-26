@@ -1,0 +1,206 @@
+--- a/autoupdate/files/bin/autoupdate
++++ b/autoupdate/files/bin/autoupdate
+@@ -608,54 +608,27 @@
+ }
+ 
+ function ANALYZE_API() {
+-	[[ ! ${Github_Release} ]] && {
+-		ECHO r "Github API 地址为空!"
+-		exit 1
++	local asset=owrt-autoupdate-x86-64-squashfs-combined-efi.img.gz
++	local release_api="${Github_API%/latest}?per_page=30"
++	local row
++	rm -f "${API_File}"
++	row=$(curl --fail --silent --show-error --proto '=https' --max-time 20 "${release_api}" |
++		jq -er --arg asset "$asset" --arg repo "${Github}" '
++			[.[] | select(.draft == false and .prerelease == false)
++			| .tag_name as $tag
++			| select($tag | test("^X86-VIKINGYFY-owrt-[0-9]{2}(\\.[0-9]{2}){2}-[0-9]{2}(\\.[0-9]{2}){2}$"))
++			| ($tag | sub("^X86-VIKINGYFY-owrt-"; "") | gsub("[.-]"; "")) as $version
++			| .assets[]
++			| select(.name == $asset and .state == "uploaded"
++				and (.digest // "" | test("^sha256:[a-f0-9]{64}$"))
++				and .browser_download_url == ($repo + "/releases/download/" + $tag + "/" + $asset))
++			| [$asset, "img.gz", .download_count, (.digest | sub("^sha256:"; "")),
++				("R1-20" + $version), ("20" + $version), ((.size | tostring) + "B"), .browser_download_url]]
++			| max_by(.[5]) // empty | @tsv') || {
++		ECHO r "未找到可验证的 OWRT x86-64 EFI 固件"
++		return 1
+ 	}
+-	local API_Cache=${Tmp_Path}/API_Cache
+-	if [[ $(CHECK_TIME ${API_Cache} 1) == false ]]
+-	then
+-		DOWNLOADER --path ${Tmp_Path} --file-name API_Cache --dl ${DL_DEPENDS[@]} --url "${Github_API}@@1 $(Proxy_X ${Github_Release}/API G@@1 F@@1 E@@1)" --no-url-name --timeout 5
+-		[[ ! $? == 0 || -z $(cat ${API_Cache} 2> /dev/null) ]] && {
+-			ECHO r "Github API 请求错误,请检查网络后再试!"
+-			exit 2
+-		}
+-	fi
+-	[[ -f ${API_File} ]] && RM ${API_File}
+-	touch -a ${API_File}
+-	LOGGER "开始解析 Github API ..."
+-	for i in $(seq 0 $(jq ".assets | length" ${API_Cache} 2> /dev/null));do
+-		eval name=$(jq ".assets[${i}].name" ${API_Cache} 2> /dev/null)
+-		[[ ${name} == null ]] && continue
+-		case ${name} in
+-		AutoBuild-${OP_REPO}-${TARGET_PROFILE}-* | Update_Logs.json)
+-			LOGGER "可用固件/日志: ${name}"
+-			eval format=$(grep -E -o '\.[a-z]+.+' <<< ${name} | cut -c2-10)
+-			eval version=$(grep -E -o "R[0-9.]+-[0-9]+" <<< ${name})
+-			eval sha256=$(grep -E -o "\-[a-z0-9]+" <<< ${name} | cut -c2-6 | awk 'END{print}')
+-			eval browser_download_url=$(jq ".assets[${i}].browser_download_url" ${API_Cache} 2> /dev/null)
+-			eval size=$(jq ".assets[${i}].size" ${API_Cache} 2> /dev/null | awk '{a=$1/1048576} {printf("%.2f\n",a)}')
+-			eval updated_at=$(jq ".assets[${i}].updated_at" ${API_Cache} 2> /dev/null | sed 's/[-:TZ]//g')
+-			eval download_count=$(jq ".assets[${i}].download_count" ${API_Cache} 2> /dev/null)
+-			[[ ! ${version} || ${version} == null ]] && version="-"
+-			[[ ! ${browser_download_url} || ${browser_download_url} == null ]] && continue
+-			[[ ! ${size} || ${size} == null || ${size} == 0 ]] && size="-" || size="${size}MB"
+-			[[ ! ${updated_at} || ${updated_at} == null ]] && updated_at="-"
+-			[[ ! ${download_count} || ${download_count} == null ]] && download_count="-"
+-			[[ ! ${sha256} || ${sha256} == null ]] && sha256="-"
+-			printf "%-75s %-15s %-5s %-8s %-20s %-10s %-15s %s\n" ${name} ${format} ${download_count} ${sha256} ${version} ${updated_at} ${size} ${browser_download_url} | grep -E -v "${REGEX_Skip_Format}" >> ${API_File}
+-		;;
+-		esac
+-	done
+-	unset i
+-	if [[ ! $(cat ${API_File} 2> /dev/null) ]]
+-	then
+-		ECHO r "Github API 解析内容为空!"
+-		exit 1
+-	else
+-		LOGGER "Github API 解析成功!"
+-		return 0
+-	fi
++	printf '%s\n' "$row" > "${API_File}"
+ }
+ 
+ function GET_FW_INFO() {
+@@ -664,7 +637,7 @@
+ 		ECHO r "未检测到 API 文件!"
+ 		exit 1
+ 	}
+-	Info=$(grep "AutoBuild-${OP_REPO}-${TARGET_PROFILE}" ${API_File} | grep "${TARGET_FLAG}" | awk 'BEGIN {MAX = 0} {if ($6+0 > MAX+0) {MAX=$6 ;content=$0} } END {print content}')
++	Info=$(cat "${API_File}")
+ 	Result="$(awk '{print $"'${1}'"}' <<< ${Info} 2> /dev/null)"
+ 	case $1 in
+ 	1) Type="固件名称";;
+@@ -804,18 +777,15 @@
+ 		esac
+ 	shift
+ 	done
+-	[[ ${Force_Flash} == 1 ]] && Upgrade_Option="${Upgrade_Option} -F"
++	[[ ${Force_Flash} == 1 ]] && ECHO y "OWRT 更新通道始终执行兼容性检查"
+ 	[[ ${Special_Commands} ]] && ECHO g "特殊指令:${Special_Commands} | ${Upgrade_Option}"
+ 	ECHO g "执行: ${MSG}${Special_MSG}"
+-	if [[ ! ${Proxy_Type} ]]
+-	then
+-		[[ $(NETWORK_CHECK https://www.google.com/generate_204) != true ]] && {
+-			ECHO r "Google 连接错误,优先使用镜像加速下载!"
+-			Proxy_Type="All"
+-		}
+-	fi
++	[[ -d /sys/firmware/efi ]] || {
++		ECHO r "此更新通道仅支持以 UEFI 启动的 x86-64 设备"
++		exit 1
++	}
+ 	ECHO "正在检查固件版本更新 ..."
+-	ANALYZE_API
++	ANALYZE_API || exit 1
+ 	CLOUD_FW_Name=$(GET_FW_INFO 1)
+ 	CLOUD_FW_Format=$(GET_FW_INFO 2)
+ 	CLOUD_FW_Count=$(GET_FW_INFO 3)
+@@ -880,54 +850,22 @@
+ 		}
+ 	;;
+ 	esac
+-	local URL
+-	case "${Proxy_Type}" in
+-	E | F | G)
+-		URL="$(Proxy_X ${CLOUD_FW_Url} ${Proxy_Type}@@5)"
+-	;;
+-	All)
+-		URL="$(Proxy_X ${CLOUD_FW_Url} G@@2 X@@1 E@@1 F@@1)"
+-	;;
+-	*)
+-		URL="$(Proxy_X ${CLOUD_FW_Url} X@@2 G@@1 E@@1 F@@1)"
+-	;;
+-	esac
+-	DOWNLOADER --file-name ${CLOUD_FW_Name} --no-url-name --dl ${DL_DEPENDS[@]} --url ${URL} --path ${Firmware_Path} --timeout 15 --type 固件
+-	[[ ! -s ${Firmware_Path}/${CLOUD_FW_Name} || $? != 0 ]] && {
+-		ECHO r "固件下载失败,请检查网络后再试!"
++	local image="${Firmware_Path}/${CLOUD_FW_Name}"
++	rm -f "$image"
++	if ! curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 600 --output "$image" "${CLOUD_FW_Url}"; then
++		rm -f "$image"
++		ECHO r "固件下载失败"
+ 		exit 1
+-	}
+-	if [[ ! ${Skip_Verify_Mode} == 1 ]];then
+-		if [[ $(GET_SHA256SUM ${Firmware_Path}/${CLOUD_FW_Name} 5) != ${CLOUD_FW_SHA256} ]]
+-		then
+-			ECHO r "SHA256 校验失败!"
+-			exit 2
+-		fi
+-		ECHO y "固件完整性校验通过,即将开始更新固件 ..."
+-	fi
+-	case "${CLOUD_FW_Format}" in
+-	img.gz)
+-		if [[ ${Decompress_Mode} == 1 ]]
+-		then
+-			ECHO "正在解压 gizp 格式固件  ..."
+-			gzip -d -q -f -c ${Firmware_Path}/${CLOUD_FW_Name} > ${Firmware_Path}/$(sed -r 's/(.*).gz/\1/' <<< ${CLOUD_FW_Name})
+-			if [[ ! $? == 0 ]]
+-			then
+-				ECHO r "固件解压失败!"
+-				exit 2
+-			else
+-				CLOUD_FW_Name="$(sed -r 's/(.*).gz/\1/' <<< ${CLOUD_FW_Name})"
+-				LOGGER "固件已解压到: [${Firmware_Path}/${CLOUD_FW_Name}]"
+-			fi
+-		else
+-			if [[ $(CHECK_PKG gzip) == true ]]
+-			then
+-				LOGGER "卸载软件包 [gzip] ..."
+-				opkg remove gzip > /dev/null 2>&1
+-			fi
+-		fi
+-	;;
+-	esac
++	fi
++	if [[ $(GET_SHA256SUM "$image" 64) != "${CLOUD_FW_SHA256}" ]]; then
++		rm -f "$image"
++		ECHO r "固件 SHA256 校验失败"
++		exit 2
++	fi
++	if ! sysupgrade -T "$image"; then
++		ECHO r "固件兼容性检查失败"
++		exit 2
++	fi
+ 	if [[ ${Test_Mode} == 1 ]]
+ 	then
+ 		ECHO x "[测试模式] ${Upgrade_Option} ${Firmware_Path}/${CLOUD_FW_Name}"
+@@ -1432,8 +1370,7 @@
+ 			shift
+ 			case $1 in
+ 			[Cc]loud)
+-				URL="$(Proxy_X ${Script_Url} G@@1 X@@1)"
+-				DOWNLOADER --dl ${DL_DEPENDS[@]} --url ${URL} --path ${Tmp_Path} --print --type 临时程序 | grep -E -o "V[0-9].+"
++				echo "${Version}"
+ 			;;
+ 			*)
+ 				echo ${Version}
+@@ -1442,12 +1379,8 @@
+ 			exit
+ 		;;
+ 		-x)
+-			shift
+-			URL="$(Proxy_X ${Script_Url} X@@1 G@@1 F@@1)"
+-			[[ ${Custom_Path} ]] && Script_Path="${Custom_Path}"
+-			[[ ${Custom_URL} ]] && URL="${Custom_URL}"
+-			UPDATE_SCRIPT ${Script_Path} ${URL}
+-			exit $?
++			ECHO y "更新程序随 OWRT 固件更新"
++			exit 0
+ 		;;
+ 		-C)
+ 			shift
