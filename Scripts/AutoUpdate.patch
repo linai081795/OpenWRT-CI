@@ -1,6 +1,6 @@
 --- a/autoupdate/files/bin/autoupdate
 +++ b/autoupdate/files/bin/autoupdate
-@@ -608,54 +608,27 @@
+@@ -608,54 +608,34 @@
  }
  
  function ANALYZE_API() {
@@ -9,11 +9,18 @@
 -		exit 1
 +	local asset=owrt-autoupdate-x86-64-squashfs-combined-efi.img.gz
 +	local release_api="${Github_API%/latest}?per_page=30"
-+	local row
++	local api_asset="${Github}/releases/download/AutoUpdate/API"
++	local metadata row
 +	rm -f "${API_File}"
-+	row=$(curl --fail --silent --show-error --proto '=https' --max-time 20 "${release_api}" |
++	metadata=$(curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 20 "$api_asset") ||
++		metadata=$(curl --fail --silent --show-error --proto '=https' --max-time 20 "$release_api") || {
++			ECHO r "无法获取固件更新信息"
++			return 1
++		}
++	row=$(printf '%s\n' "$metadata" |
 +		jq -er --arg asset "$asset" --arg repo "${Github}" '
-+			[.[] | select(.draft == false and .prerelease == false)
++			if type == "object" then [.] else . end
++			| [.[] | select(.draft == false and .prerelease == false)
 +			| .tag_name as $tag
 +			| select($tag | test("^X86-VIKINGYFY-owrt-[0-9]{2}(\\.[0-9]{2}){2}-[0-9]{2}(\\.[0-9]{2}){2}$"))
 +			| ($tag | sub("^X86-VIKINGYFY-owrt-"; "") | gsub("[.-]"; "")) as $version
@@ -75,7 +82,7 @@
  }
  
  function GET_FW_INFO() {
-@@ -664,7 +637,7 @@
+@@ -664,7 +644,7 @@
  		ECHO r "未检测到 API 文件!"
  		exit 1
  	}
@@ -84,7 +91,7 @@
  	Result="$(awk '{print $"'${1}'"}' <<< ${Info} 2> /dev/null)"
  	case $1 in
  	1) Type="固件名称";;
-@@ -804,18 +777,15 @@
+@@ -804,18 +784,15 @@
  		esac
  	shift
  	done
@@ -109,7 +116,7 @@
  	CLOUD_FW_Name=$(GET_FW_INFO 1)
  	CLOUD_FW_Format=$(GET_FW_INFO 2)
  	CLOUD_FW_Count=$(GET_FW_INFO 3)
-@@ -880,54 +850,22 @@
+@@ -880,54 +857,22 @@
  		}
  	;;
  	esac
@@ -179,7 +186,7 @@
  	if [[ ${Test_Mode} == 1 ]]
  	then
  		ECHO x "[测试模式] ${Upgrade_Option} ${Firmware_Path}/${CLOUD_FW_Name}"
-@@ -1432,8 +1370,7 @@
+@@ -1432,8 +1377,7 @@
  			shift
  			case $1 in
  			[Cc]loud)
@@ -189,7 +196,7 @@
  			;;
  			*)
  				echo ${Version}
-@@ -1442,12 +1379,8 @@
+@@ -1442,12 +1386,8 @@
  			exit
  		;;
  		-x)
