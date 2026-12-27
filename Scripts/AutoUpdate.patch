@@ -25,12 +25,12 @@
 +			| select($tag | test("^X86-VIKINGYFY-owrt-[0-9]{2}(\\.[0-9]{2}){2}-[0-9]{2}(\\.[0-9]{2}){2}$"))
 +			| ($tag | sub("^X86-VIKINGYFY-owrt-"; "") | gsub("[.-]"; "")) as $version
 +			| .assets[]
-+			| select(.name == $asset and .state == "uploaded"
++			| select(.state == "uploaded"
 +				and (.digest // "" | test("^sha256:[a-f0-9]{64}$"))
-+				and .browser_download_url == ($repo + "/releases/download/" + $tag + "/" + $asset))
-+			| [$asset, "img.gz", .download_count, (.digest | sub("^sha256:"; "")),
++				and (.name == $asset or .name == ("AutoBuild-immortalwrt-x86_64-R" + $version[0:2] + "." + $version[2:4] + "-20" + $version[0:6] + "-Full-" + .digest[7:12] + ".img.gz")) and .browser_download_url == ($repo + "/releases/download/" + $tag + "/" + .name))
++			| [.name, "img.gz", .download_count, (.digest | sub("^sha256:"; "")),
 +				("R1-20" + $version), ("20" + $version), ((.size | tostring) + "B"), .browser_download_url]]
-+			| max_by(.[5]) // empty | @tsv') || {
++			| max_by([.[5], (.[0] | startswith("AutoBuild-"))]) // empty | @tsv') || {
 +		ECHO r "未找到可验证的 OWRT x86-64 EFI 固件"
 +		return 1
  	}
