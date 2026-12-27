@@ -1,14 +1,23 @@
 --- a/autoupdate/files/bin/autoupdate
 +++ b/autoupdate/files/bin/autoupdate
-@@ -608,54 +608,34 @@
+@@ -512,7 +512,7 @@
+ 		return 0
+ 	;;
+ 	*)
+-		if [[ ! $1 =~ (\"|=|-|_|\.|\#|\|) && $1 =~ [a-zA-Z0-9] ]]
++		if [[ $1 == owrt-x86-64-squashfs-efi ]] || [[ ! $1 =~ (\"|=|-|_|\.|\#|\|) && $1 =~ [a-zA-Z0-9] ]]
+ 		then
+ 			UCI_Flag="$(uci get autoupdate.@autoupdate[0].flag 2> /dev/null)"
+ 			if [[ ${UCI_Flag} && ! ${UCI_Flag} == $1 ]]
+@@ -608,54 +608,32 @@
  }
  
  function ANALYZE_API() {
 -	[[ ! ${Github_Release} ]] && {
 -		ECHO r "Github API 地址为空!"
 -		exit 1
-+	local asset=owrt-autoupdate-x86-64-squashfs-combined-efi.img.gz
-+	local release_api="${Github_API%/latest}?per_page=30"
++	local asset_prefix=AutoBuild-immortalwrt-x86_64-R
++	local release_api="${Github_API%/latest}/tags/AutoUpdate"
 +	local api_asset="${Github}/releases/download/AutoUpdate/API"
 +	local metadata row
 +	rm -f "${API_File}"
@@ -18,19 +27,17 @@
 +			return 1
 +		}
 +	row=$(printf '%s\n' "$metadata" |
-+		jq -er --arg asset "$asset" --arg repo "${Github}" '
-+			if type == "object" then [.] else . end
-+			| [.[] | select(.draft == false and .prerelease == false)
-+			| .tag_name as $tag
-+			| select($tag | test("^X86-VIKINGYFY-owrt-[0-9]{2}(\\.[0-9]{2}){2}-[0-9]{2}(\\.[0-9]{2}){2}$"))
-+			| ($tag | sub("^X86-VIKINGYFY-owrt-"; "") | gsub("[.-]"; "")) as $version
-+			| .assets[]
-+			| select(.state == "uploaded"
-+				and (.digest // "" | test("^sha256:[a-f0-9]{64}$"))
-+				and (.name == $asset or .name == ("AutoBuild-immortalwrt-x86_64-R" + $version[0:2] + "." + $version[2:4] + "-20" + $version[0:6] + "-Full-" + .digest[7:12] + ".img.gz")) and .browser_download_url == ($repo + "/releases/download/" + $tag + "/" + .name))
++		jq -er --arg prefix "$asset_prefix" --arg repo "${Github}" '
++			select(.tag_name == "AutoUpdate" and .draft == false)
++			| [.assets[] | select(.state == "uploaded"
++				and (.label // "" | test("^20[0-9]{12}$"))
++				and (.digest // "" | test("^sha256:[a-f0-9]{64}$")))
++			| .label as $version
++			| select(.name == ($prefix + $version[2:4] + "." + $version[4:6] + "-" + $version[0:8] + "-Full-" + .digest[7:12] + ".img.gz")
++				and .browser_download_url == ($repo + "/releases/download/AutoUpdate/" + .name))
 +			| [.name, "img.gz", .download_count, (.digest | sub("^sha256:"; "")),
-+				("R1-20" + $version), ("20" + $version), ((.size | tostring) + "B"), .browser_download_url]]
-+			| max_by([.[5], (.[0] | startswith("AutoBuild-"))]) // empty | @tsv') || {
++				("R1-" + $version), $version, ((.size | tostring) + "B"), .browser_download_url]]
++			| max_by(.[5]) // empty | @tsv') || {
 +		ECHO r "未找到可验证的 OWRT x86-64 EFI 固件"
 +		return 1
  	}
@@ -82,7 +89,7 @@
  }
  
  function GET_FW_INFO() {
-@@ -664,7 +644,7 @@
+@@ -664,7 +642,7 @@
  		ECHO r "未检测到 API 文件!"
  		exit 1
  	}
@@ -91,7 +98,7 @@
  	Result="$(awk '{print $"'${1}'"}' <<< ${Info} 2> /dev/null)"
  	case $1 in
  	1) Type="固件名称";;
-@@ -804,18 +784,15 @@
+@@ -804,18 +782,15 @@
  		esac
  	shift
  	done
@@ -116,7 +123,7 @@
  	CLOUD_FW_Name=$(GET_FW_INFO 1)
  	CLOUD_FW_Format=$(GET_FW_INFO 2)
  	CLOUD_FW_Count=$(GET_FW_INFO 3)
-@@ -880,54 +857,22 @@
+@@ -880,54 +855,22 @@
  		}
  	;;
  	esac
@@ -186,7 +193,18 @@
  	if [[ ${Test_Mode} == 1 ]]
  	then
  		ECHO x "[测试模式] ${Upgrade_Option} ${Firmware_Path}/${CLOUD_FW_Name}"
-@@ -1432,8 +1377,7 @@
+@@ -1403,8 +1346,8 @@
+ 			case $1 in
+ 			[Cc]loud)
+ 				shift
+-				ANALYZE_API > /dev/null 2>&1
+-				GET_FW_INFO $* 5
++				ANALYZE_API >/dev/null 2>&1 || exit 1
++				GET_FW_INFO 5
+ 			;;
+ 			*)
+ 				echo "${OP_VERSION}"
+@@ -1432,8 +1375,7 @@
  			shift
  			case $1 in
  			[Cc]loud)
@@ -196,7 +214,7 @@
  			;;
  			*)
  				echo ${Version}
-@@ -1442,12 +1386,8 @@
+@@ -1442,12 +1384,8 @@
  			exit
  		;;
  		-x)

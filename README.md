@@ -56,7 +56,7 @@ MEDIATEK系列、QUALCOMMAX系列、ROCKCHIP系列、X86系列。
 
 ## X86 在线更新
 
-默认分支使用 `VIKINGYFY/immortalwrt:owrt` 构建 X86 标准配置时，会内置 AutoBuild-Packages 的固件更新插件。在线更新适用于 UEFI 启动的 x86-64 SquashFS 固件。首次安装使用 Release 中形如 `AutoBuild-immortalwrt-x86_64-R25.12-20251222-Full-9b5e2.img.gz` 的镜像，末尾 5 位为镜像 SHA-256 的前缀。Release 同时保留旧文件名供已安装的升级程序使用，之后可在 LuCI 的固件更新页面查看和安装新版本。路由器优先从本仓库的 `releases/download/AutoUpdate/API` 获取升级信息。标准 X86 固件发布后会刷新该附件，附件下载失败时回退到 GitHub Releases API。
+默认分支使用 `VIKINGYFY/immortalwrt:owrt` 构建 X86 标准配置时，会内置 AutoBuild-Packages 的固件更新插件。在线更新适用于 UEFI 启动的 x86-64 SquashFS 固件。首次安装使用 Release 中形如 `AutoBuild-immortalwrt-x86_64-R25.12-20251222-Full-9b5e2.img.gz` 的镜像，末尾 5 位为镜像 SHA-256 的前缀。该镜像和 API 都发布到固定的 AutoUpdate Release。安装后可在 LuCI 的固件更新页面查看和安装新版本。路由器优先从本仓库的 `releases/download/AutoUpdate/API` 获取升级信息。标准 X86 固件发布后会刷新该附件，附件下载失败时回退到 GitHub 的 AutoUpdate 标签 API。
 
 # 目录简要说明
 
