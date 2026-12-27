@@ -37,7 +37,7 @@ cat >> "$destination/autoupdate/files/etc/autoupdate/default" <<EOF
 Author=${GITHUB_REPOSITORY%%/*}
 Github=https://github.com/${GITHUB_REPOSITORY}
 TARGET_PROFILE=generic
-TARGET_FLAG=owrt-x86-64-squashfs-efi
+TARGET_FLAG=AutoBuild-immortalwrt-x86_64
 OP_VERSION=R1-20${version}
 OP_AUTHOR=${WRT_SOURCE%%/*}
 OP_REPO=${WRT_SOURCE#*/}
